@@ -378,3 +378,72 @@ class ForeignKeyDisplayTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.bookmark.title)
         self.assertContains(response, "python")
+
+
+class ChoiceFieldDisplayTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from django.db import models
+
+        super().setUpClass()
+
+        class Status(models.IntegerChoices):
+            OPEN = 1, "Open"
+            CLOSED = 2, "Closed"
+
+        class Priority(models.TextChoices):
+            HIGH = "H", "High Priority"
+            LOW = "L", "Low Priority"
+
+        class ChoiceItem(models.Model):
+            name = models.CharField(max_length=50)
+            status = models.IntegerField(choices=Status.choices, default=Status.OPEN)
+            priority = models.CharField(
+                max_length=1, choices=Priority.choices, default=Priority.HIGH
+            )
+
+            class Meta:
+                app_label = "tests"
+                managed = False
+
+        class ChoiceItemView(CRUDView):
+            model = ChoiceItem
+            fields = ["name", "status", "priority"]
+
+        cls.Status = Status
+        cls.Priority = Priority
+        cls.ChoiceItem = ChoiceItem
+        cls.ChoiceItemView = ChoiceItemView
+
+    def test_object_detail_renders_choice_display_labels(self):
+        from neapolitan.templatetags.neapolitan import object_detail
+
+        item = self.ChoiceItem(
+            pk=1, name="Task", status=self.Status.CLOSED, priority=self.Priority.LOW
+        )
+        rows = list(object_detail(item, ["name", "status", "priority"])["object"])
+        self.assertEqual(
+            rows,
+            [
+                ("name", "Task"),
+                ("status", "Closed"),
+                ("priority", "Low Priority"),
+            ],
+        )
+
+    def test_object_list_renders_choice_display_labels(self):
+        from neapolitan.templatetags.neapolitan import object_list
+
+        item = self.ChoiceItem(
+            pk=1, name="Task", status=self.Status.OPEN, priority=self.Priority.HIGH
+        )
+        context = object_list([item], self.ChoiceItemView)
+        fields = context["object_list"][0]["fields"]
+        self.assertEqual(
+            fields,
+            [
+                {"name": "name", "value": "Task"},
+                {"name": "status", "value": "Open"},
+                {"name": "priority", "value": "High Priority"},
+            ],
+        )
