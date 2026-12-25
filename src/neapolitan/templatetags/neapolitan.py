@@ -19,6 +19,15 @@ def action_links(view, object):
     return mark_safe(" | ".join(links))
 
 
+def _get_field_display(object, field_name):
+    field = object._meta.get_field(field_name)
+    if getattr(field, "choices", None):
+        display_method = getattr(object, f"get_{field_name}_display", None)
+        if callable(display_method):
+            return str(display_method())
+    return str(getattr(object, field_name))
+
+
 @register.inclusion_tag("neapolitan/partial/detail.html")
 def object_detail(object, fields):
     """
@@ -35,7 +44,7 @@ def object_detail(object, fields):
     def iter():
         for f in fields:
             mf = object._meta.get_field(f)
-            yield (mf.verbose_name, str(getattr(object, f)))
+            yield (mf.verbose_name, _get_field_display(object, f))
 
     return {"object": iter()}
 
@@ -58,7 +67,7 @@ def object_list(objects, view):
     object_list = [
         {
             "object": object,
-            "fields": [{"name": f, "value": str(getattr(object, f))} for f in fields],
+            "fields": [{"name": f, "value": _get_field_display(object, f)} for f in fields],
             "actions": action_links(view, object),
         }
         for object in objects
